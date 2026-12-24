@@ -534,7 +534,7 @@ function starFill(rating: number, star: number): "full" | "half" | "empty" {
                             limit) - the full paginated list lives on its own
                             page. */}
                         {profile.following_count > profile.following.length && (
-                          <a href={`/profile/${id}/following`} class="normal-case tracking-normal text-blue-400 hover:text-blue-300 font-bold">View all</a>
+                          <a href={`/profile/${id}/following`} class="normal-case tracking-normal text-blue-400 hover:text-blue-300 font-bold">{m.common_see_all()}</a>
                         )}
                       </span>
                     </h3>
@@ -565,7 +565,7 @@ function starFill(rating: number, star: number): "full" | "half" | "empty" {
                       <span class="flex items-center gap-2">
                         <span class="text-zinc-400 font-bold">{profile.follower_count}</span>
                         {profile.follower_count > profile.followers.length && (
-                          <a href={`/profile/${id}/followers`} class="normal-case tracking-normal text-blue-400 hover:text-blue-300 font-bold">View all</a>
+                          <a href={`/profile/${id}/followers`} class="normal-case tracking-normal text-blue-400 hover:text-blue-300 font-bold">{m.common_see_all()}</a>
                         )}
                       </span>
                     </h3>

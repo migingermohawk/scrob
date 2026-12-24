@@ -18,6 +18,7 @@
   "nav_search_placeholder": "Buscar películas y series…",
   "nav_toggle_theme": "Cambiar de tema",
   "nav_discover": "Descubrir",
+  "nav_people": "Personas",
   "nav_calendar": "Calendario",
   "nav_profile": "Perfil",
   "nav_statistics": "Estadísticas",
@@ -1162,6 +1163,81 @@
   "profile_following": "Siguiendo",
   "profile_followers": "Seguidores",
   "profile_request_failed": "Error en la solicitud",
+  "people_title": "Personas",
+  "people_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} perfil",
+        "countPlural=other": "{count} perfiles",
+        "countPlural=*": "{count} perfiles"
+      }
+    }
+  ],
+  "people_count_matching": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} perfil que coincide con «{query}»",
+        "countPlural=other": "{count} perfiles que coinciden con «{query}»",
+        "countPlural=*": "{count} perfiles que coinciden con «{query}»"
+      }
+    }
+  ],
+  "people_search_placeholder": "Buscar personas por nombre o nombre de usuario…",
+  "people_none_found": "No se han encontrado perfiles para «{query}».",
+  "people_none_visible": "Aún no hay perfiles visibles.",
+  "people_follows_you": "Te sigue",
+  "people_back_to_profile": "Volver al perfil",
+  "people_followers_heading": "Seguidores de {name}",
+  "people_following_heading": "A quién sigue {name}",
+  "people_followers_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} seguidor",
+        "countPlural=other": "{count} seguidores",
+        "countPlural=*": "{count} seguidores"
+      }
+    }
+  ],
+  "people_following_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} persona",
+        "countPlural=other": "{count} personas",
+        "countPlural=*": "{count} personas"
+      }
+    }
+  ],
+  "people_no_followers": "Aún no tiene seguidores.",
+  "people_not_following": "Aún no sigue a nadie.",
+  "people_list_load_failed": "No se ha podido cargar esta lista.",
   "top_rated_movies_load_failed": "No se han podido cargar las películas mejor valoradas.",
   "top_rated_shows_load_failed": "No se han podido cargar las series mejor valoradas.",
   "recently_watched_movies_load_failed": "No se han podido cargar las películas vistas recientemente.",

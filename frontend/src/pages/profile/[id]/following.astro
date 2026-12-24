@@ -7,6 +7,7 @@ import Base from "../../../layouts/Base.astro";
 import UserDirectoryCard from "../../../components/UserDirectoryCard.astro";
 import Pagination from "../../../components/Pagination.astro";
 import { api } from "../../../lib/api";
+import { m } from "../../../paraglide/messages.js";
 
 const { id } = Astro.params;
 const { token, user: currentUser } = Astro.locals;
@@ -29,22 +30,22 @@ try {
   totalResults = data.total_results;
 } catch (e: any) {
   if (e.message?.includes("403")) {
-    error = "This profile is private.";
+    error = m.profile_private();
   } else if (e.message?.includes("404")) {
-    error = "User not found.";
+    error = m.profile_not_found();
   } else {
-    error = "Failed to load this list.";
+    error = m.people_list_load_failed();
   }
 }
 ---
 
-<Base title={displayName ? `${displayName} · Following` : "Following"}>
+<Base title={displayName ? `${displayName} · ${m.profile_following()}` : m.profile_following()}>
   <div id="app-data" data-token={token} class="hidden" aria-hidden="true"></div>
 
   <div class="mb-8">
-    <a href={`/profile/${id}`} class="text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-2 inline-block">&larr; Back to profile</a>
-    <h1 class="page-title mb-2">{displayName ? `${displayName}'s Following` : "Following"}</h1>
-    {!error && <p class="text-zinc-500">{totalResults} {totalResults === 1 ? "person" : "people"}</p>}
+    <a href={`/profile/${id}`} class="text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-2 inline-block">&larr; {m.people_back_to_profile()}</a>
+    <h1 class="page-title mb-2">{displayName ? m.people_following_heading({ name: displayName }) : m.profile_following()}</h1>
+    {!error && <p class="text-zinc-500">{m.people_following_count({ count: totalResults })}</p>}
   </div>
 
   {error && (
@@ -55,7 +56,7 @@ try {
 
   {!error && results.length === 0 && (
     <div class="text-center py-20">
-      <p class="text-zinc-500">Not following anyone yet.</p>
+      <p class="text-zinc-500">{m.people_not_following()}</p>
     </div>
   )}
 

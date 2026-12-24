@@ -18,6 +18,7 @@
   "nav_search_placeholder": "Search movies & shows...",
   "nav_toggle_theme": "Toggle Theme",
   "nav_discover": "Discover",
+  "nav_people": "People",
   "nav_calendar": "Calendar",
   "nav_profile": "Profile",
   "nav_statistics": "Statistics",
@@ -1162,6 +1163,81 @@
   "profile_following": "Following",
   "profile_followers": "Followers",
   "profile_request_failed": "Request failed",
+  "people_title": "People",
+  "people_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} profile",
+        "countPlural=other": "{count} profiles",
+        "countPlural=*": "{count} profiles"
+      }
+    }
+  ],
+  "people_count_matching": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} profile matching \"{query}\"",
+        "countPlural=other": "{count} profiles matching \"{query}\"",
+        "countPlural=*": "{count} profiles matching \"{query}\""
+      }
+    }
+  ],
+  "people_search_placeholder": "Search people by name or username...",
+  "people_none_found": "No profiles found for \"{query}\".",
+  "people_none_visible": "No visible profiles yet.",
+  "people_follows_you": "Follows You",
+  "people_back_to_profile": "Back to profile",
+  "people_followers_heading": "{name}'s Followers",
+  "people_following_heading": "{name}'s Following",
+  "people_followers_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} follower",
+        "countPlural=other": "{count} followers",
+        "countPlural=*": "{count} followers"
+      }
+    }
+  ],
+  "people_following_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} person",
+        "countPlural=other": "{count} people",
+        "countPlural=*": "{count} people"
+      }
+    }
+  ],
+  "people_no_followers": "No followers yet.",
+  "people_not_following": "Not following anyone yet.",
+  "people_list_load_failed": "Failed to load this list.",
   "top_rated_movies_load_failed": "Failed to load top rated movies.",
   "top_rated_shows_load_failed": "Failed to load top rated shows.",
   "recently_watched_movies_load_failed": "Failed to load recently watched movies.",

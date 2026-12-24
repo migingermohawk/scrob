@@ -7,6 +7,7 @@
 // one place, so this stays the single source instead of drifting across
 // four near-identical copies.
 import type { UserSearchResult } from "../lib/api";
+import { m } from "../paraglide/messages.js";
 
 interface Props {
   user: UserSearchResult;
@@ -38,7 +39,7 @@ const { user, viewerLoggedIn } = Astro.props;
       </a>
       {user.is_follower && !user.is_self && (
         <span class="inline-block mt-1 text-[10px] font-bold uppercase tracking-wide text-zinc-500 bg-zinc-800/80 border border-zinc-700 rounded-full px-2 py-0.5">
-          Follows You
+          {m.people_follows_you()}
         </span>
       )}
     </div>
@@ -49,7 +50,7 @@ const { user, viewerLoggedIn } = Astro.props;
         data-user-id={user.id}
         data-following={user.is_following ? "true" : "false"}
       >
-        {user.is_following ? "Following" : "Follow"}
+        {user.is_following ? m.follow_following() : m.follow_follow()}
       </button>
     )}
   </div>
@@ -58,24 +59,26 @@ const { user, viewerLoggedIn } = Astro.props;
   <div class="grid grid-cols-4 gap-2 pt-1 border-t border-zinc-800">
     <div class="text-center">
       <p class="text-base font-black text-zinc-100 leading-none">{user.movies_watched}</p>
-      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">Movies</p>
+      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">{m.stat_movies()}</p>
     </div>
     <div class="text-center">
       <p class="text-base font-black text-zinc-100 leading-none">{user.shows_watched}</p>
-      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">Shows</p>
+      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">{m.stat_shows()}</p>
     </div>
     <div class="text-center">
       <p class="text-base font-black text-zinc-100 leading-none">{user.total_rated}</p>
-      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">Rated</p>
+      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">{m.stat_rated()}</p>
     </div>
     <div class="text-center">
       <p class="text-base font-black text-zinc-100 leading-none">{user.follower_count}</p>
-      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">Followers</p>
+      <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-wide mt-1">{m.stat_followers()}</p>
     </div>
   </div>
 </div>
 
 <script>
+  import { m } from "../paraglide/messages.js";
+
   // Event delegation on `document`, not a per-card querySelectorAll pass -
   // Astro dedupes this identical inline script to one instance regardless
   // of how many UserDirectoryCards render on a page, and delegation means
@@ -102,7 +105,7 @@ const { user, viewerLoggedIn } = Astro.props;
 
         const nowFollowing = !isFollowing;
         btn.dataset.following = nowFollowing ? "true" : "false";
-        btn.textContent = nowFollowing ? "Following" : "Follow";
+        btn.textContent = nowFollowing ? m.follow_following() : m.follow_follow();
         btn.className = btn.className.replace(
           nowFollowing
             ? "bg-blue-600/80 hover:bg-blue-500 text-white border-blue-500/40"
