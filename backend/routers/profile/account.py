@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from db import get_db
-from dependencies import get_current_user, get_current_user_or_api_key, get_current_user_or_api_key_strict
+from dependencies import get_current_user, get_current_user_or_api_key
 from models.users import User
 from models.profile import UserProfileData
 from models.global_settings import GlobalSettings
@@ -55,10 +55,7 @@ async def get_profile(
 @router.patch("/me", response_model=schemas.UserProfileResponse)
 async def update_profile(
     body: schemas.UserProfileUpdate,
-    # Accepts an API key as well as a JWT, like GET /profile/me. The strict
-    # variant, because this changes account data and must keep rejecting
-    # device-scoped tokens.
-    current_user: User = Depends(get_current_user_or_api_key_strict),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(

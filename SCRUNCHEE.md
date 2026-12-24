@@ -10,7 +10,7 @@ Each change is its own small branch cut from upstream `main`, so it can be offer
 
 | Change | What | Offered upstream |
 |---|---|---|
-| API key auth | `GET /auth/me`, comment create/edit/delete/list and `PATCH /profile/me` accept an API key as well as a JWT | not yet |
+| API key auth | `GET /auth/me` and comment create/edit/delete/list accept an API key as well as a JWT | not yet |
 | Follow lists | `GET /profile/{id}/following-list` and `/followers-list`, paginated | not yet |
 | Watch state | `DELETE /history/drop/show` by TMDB id; `GET /history/watched-ids`; `GET /media/{type}/{tmdb_id}/watchers` | not yet |
 | Rating lookup | `GET /profile/{user_id}/rating` for one person's rating of one title | not yet |

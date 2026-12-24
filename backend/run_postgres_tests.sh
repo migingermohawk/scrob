@@ -11,7 +11,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 SCROB_TEST_DB=postgres exec python -m pytest -p pg_test_plugin -q \
   tests/test_auth_me_api_key.py \
   tests/test_comments_api_key.py \
-  tests/test_profile_bio_api_key.py \
   tests/test_follow_lists.py \
   tests/test_watched_ids.py \
   tests/test_undrop_show_by_tmdb_id.py \
