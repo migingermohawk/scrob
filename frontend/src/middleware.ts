@@ -1,5 +1,9 @@
 import { defineMiddleware } from "astro:middleware";
 import { api } from "./lib/api";
+import { paraglideMiddleware } from "./paraglide/server.js";
+import { cookieMaxAge, cookieName, isLocale } from "./paraglide/runtime.js";
+import { setAccountLocale, withRequestRegion } from "./lib/ui-locale";
+import { hasProxyCredentials } from "./lib/proxyCredentials";
 
 const PUBLIC_ROUTES = ["/login", "/register", "/logout", "/oidc-callback", "/oidc-start", "/link", "/site.webmanifest", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/sw.js", "/offline.html"];
 // /api/proxy/auth/device/code and /device/token are the RFC 8628 endpoints a
@@ -71,20 +75,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const token = context.cookies.get("token")?.value;
   const { pathname } = context.url;
 
-  // Requests to the backend proxy carrying a Scrob API key (header or query
-  // param) skip the cookie/JWT gate below — the proxy forwards the key as-is
-  // (see api/proxy/[...path].ts) and the backend's own per-endpoint auth
-  // dependency decides whether that key is accepted for the route.
-  const hasApiKey =
-    pathname.startsWith("/api/proxy/") &&
-    (context.request.headers.get("X-Api-Key") !== null || context.url.searchParams.has("api_key"));
+  // Requests to the backend proxy carrying a Scrob API key or a Bearer access
+  // token (e.g. a device-code grant token, #331) skip the cookie/JWT gate
+  // below — the proxy forwards the credential as-is (see api/proxy/[...path].ts)
+  // and the backend's own per-endpoint auth dependency decides whether it is
+  // accepted for the route.
+  const hasProxyCredential = hasProxyCredentials(context.url, context.request.headers);
 
   // Skip auth for static assets and public routes
   const isStaticAsset = /\.(js|css|woff2?|ico|png|svg|webp|jpg|jpeg|webmanifest|json|xml)$/.test(pathname);
   const isAdminOnlyRoute = ADMIN_ONLY_ROUTES.includes(pathname);
   const isPublicRoute =
     !isAdminOnlyRoute &&
-    (hasApiKey || isStaticAsset || PUBLIC_ROUTES.includes(pathname) || PUBLIC_PREFIXES.some(p => pathname.startsWith(p)));
+    (hasProxyCredential || isStaticAsset || PUBLIC_ROUTES.includes(pathname) || PUBLIC_PREFIXES.some(p => pathname.startsWith(p)));
 
   // Anonymous access to any of these read-only pages is allowed only when the
   // admin has enabled logged-out navigation (Admin Settings) and a global
@@ -115,6 +118,25 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   };
 
+  // The user lookup, the session renewal and the settings each need only the token, not one
+  // another's answer, so they are asked together instead of one after the other: three backend
+  // round trips in a row were the floor under the first byte of every page. Each answer is used
+  // where it was before; a request whose token turns out to be bad has made two calls it did not
+  // need (the backend answers them 401).
+  const isPageLoad =
+    context.request.method === "GET" &&
+    !isStaticAsset &&
+    !pathname.startsWith("/api/") &&
+    (context.request.headers.get("accept") ?? "").includes("text/html");
+  const renewal = token && isPageLoad ? api.auth.renewSession(token) : null;
+  const settingsLookup =
+    token && !isStaticAsset && !pathname.startsWith("/api/")
+      ? api.auth.getSettings(token).catch(() => undefined)
+      : null;
+  // Handled at once so that one nobody awaits (the user lookup failed first) is not an
+  // unhandled rejection; the await below still sees the failure.
+  renewal?.catch(() => {});
+
   if (token) {
     try {
       // Verify token and get user info
@@ -125,14 +147,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       // Sliding session: on a page load, swap the token for one with a fresh
       // expiry and re-set the cookie, so an active user never gets logged out.
       // Best effort - a failure here must never break the page.
-      const isPageLoad =
-        context.request.method === "GET" &&
-        !isStaticAsset &&
-        !pathname.startsWith("/api/") &&
-        (context.request.headers.get("accept") ?? "").includes("text/html");
-      if (isPageLoad) {
+      if (renewal) {
         try {
-          const renewed = await api.auth.renewSession(token);
+          const renewed = await renewal;
           if (renewed.access_token && renewed.expires_in) {
             context.cookies.set("token", renewed.access_token, {
               path: "/",
@@ -185,14 +202,57 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Resolve the viewer's settings once per page (reused by the layout and the
   // pages that need them, e.g. the RPDB rating-poster toggle - #377). One
   // failed lookup just leaves the normal artwork and session intact.
-  if (context.locals.user && token && !isStaticAsset && !pathname.startsWith('/api/')) {
-    context.locals.settings = await api.auth.getSettings(token).catch(() => undefined);
+  if (context.locals.user && settingsLookup) {
+    context.locals.settings = await settingsLookup;
     context.locals.hasRpdbKey = !!context.locals.settings?.has_rpdb_key;
   }
 
-  const response = await next();
+  // UI language. Paraglide keeps it per-request (AsyncLocalStorage) for every
+  // m.*() call made while rendering; see astro.config.mjs for the resolution
+  // order. The account preference (user_settings.ui_language) is the source of
+  // truth for signed-in users, so hand it to the custom-account strategy, which
+  // renders this very request in it - a new device or browser has no cookie yet
+  // and should not have to wait for a visit to /settings. A null preference
+  // falls through to the cookie (e.g. one picked on the login page) and then
+  // English.
+  const accountLocale = context.locals.settings?.ui_language;
+  if (accountLocale && isLocale(accountLocale)) {
+    setAccountLocale(context.request, accountLocale);
+    // Client-side <script>s resolve the locale on their own, from the cookie -
+    // they can't see locals - so mirror the preference into it or the SSR HTML
+    // and anything rendered in the browser would disagree.
+    if (context.cookies.get(cookieName)?.value !== accountLocale) {
+      context.cookies.set(cookieName, accountLocale, { path: "/", sameSite: "lax", maxAge: cookieMaxAge });
+    }
+  }
+
+  // The backend proxy renders no UI text, so it skips both wrappers below.
+  // paraglideMiddleware clones the request it wraps, and for an upload (a
+  // backup restore, a Trakt export) that clone keeps a second copy of the whole
+  // body in memory until the request ends.
+  const response = pathname.startsWith("/api/")
+    ? await next()
+    : await withRequestRegion(context.request, () =>
+        // Dates and numbers also follow the viewer's region (lib/format.ts).
+        paraglideMiddleware(context.request, () => next()),
+      );
   for (const [header, value] of Object.entries(SECURITY_HEADERS)) {
     response.headers.set(header, value);
+  }
+  // The same URL now renders differently depending on the ui_language cookie and
+  // Accept-Language (the latter only picks the date and number region). Paraglide only sets Vary on its own redirects (which the
+  // cookie strategy never triggers), so declare it here: a shared cache in front
+  // of Scrob - nginx, a CDN - would otherwise serve one user's language to the
+  // next. Merged rather than overwritten so an upstream Vary survives.
+  // HTML only: the proxy's JSON and images don't depend on either. Vary: Cookie
+  // on a poster served `immutable` ties its cache entry to every cookie the
+  // browser sends (session token, viewer_tz, ...): the browser refetches it
+  // whenever one of them changes, and a shared cache keeps a copy per session.
+  if (response.headers.get("content-type")?.includes("text/html")) {
+    const vary = new Set((response.headers.get("vary") ?? "").split(",").map(v => v.trim()).filter(Boolean));
+    vary.add("Cookie");
+    vary.add("Accept-Language");
+    response.headers.set("Vary", [...vary].join(", "));
   }
   return response;
 });

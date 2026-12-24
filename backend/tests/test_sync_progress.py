@@ -152,11 +152,12 @@ class SyncItemsBatchBoundarySkipTests(_TestDB):
 
 
 class SyncItemsMultiEpisodeProgressTests(_TestDB):
-    """Regression test for #497: multi-episode files are expanded after total_items
-    is set, causing processed_items to exceed total_items and finish above 100%."""
+    """Regression test for #497: multi-episode files expand into one row each, so
+    the pull sizes total_items with _sync_row_count (not len(items)) and sync_items
+    leaves that total alone. Otherwise processed_items exceeds it above 100%."""
 
     async def test_multi_episode_expansion_updates_total_items(self):
-        """After expanding multi-episode files, total_items should be updated."""
+        """A job sized by _sync_row_count ends at exactly its total."""
         async with self.Session() as db:
             # Create a show
             show = Show(tmdb_id=1396, title="Breaking Bad")
@@ -164,10 +165,10 @@ class SyncItemsMultiEpisodeProgressTests(_TestDB):
             await db.commit()
             show_id = show.id
 
-            # Create a sync job with initial count of 1 (the unexpanded file)
+            # The pull sizes the job by the expanded row count: 3, not 1 file.
             job = SyncJob(
                 user_id=1, source=CollectionSource.jellyfin, status=SyncStatus.running,
-                processed_items=0, total_items=1
+                processed_items=0, total_items=3
             )
             db.add(job)
             await db.commit()
@@ -204,9 +205,9 @@ class SyncItemsMultiEpisodeProgressTests(_TestDB):
 
             await db.refresh(job)
 
-            # total_items should have been updated from 1 to 3 after expansion
+            # sync_items must leave the total the pull set alone
             self.assertEqual(job.total_items, 3,
-                "total_items should be updated after multi-episode expansion")
+                "total_items should stay at the expanded row count")
             # All 3 expanded episodes should be processed
             self.assertEqual(job.processed_items, 3,
                 "processed_items should count all expanded episodes")
@@ -257,3 +258,42 @@ class SyncItemsMultiEpisodeProgressTests(_TestDB):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SyncItemsIgnoreUnmatchedTests(_TestDB):
+    """#551, #252: with ignore_unmatched on, a pulled item with no TMDB match
+    is skipped silently - no stub Media row and no sync warning."""
+
+    async def _pull(self, ignore_unmatched: bool):
+        async with self.Session() as db:
+            job = SyncJob(
+                user_id=1, source=CollectionSource.jellyfin, status=SyncStatus.running,
+                processed_items=0, total_items=1,
+            )
+            db.add(job)
+            await db.commit()
+            stats = {"movies": 0, "skipped": 0, "errors": 0}
+            warnings = await sync_items(
+                items=[{"Id": "home-1", "Name": "Family Vacation 2024", "ProviderIds": {}}],
+                media_type=MediaType.movie,
+                source=CollectionSource.jellyfin,
+                db=db,
+                stats=stats,
+                user_id=1,
+                job_id=job.id,
+                ignore_unmatched=ignore_unmatched,
+            )
+            stubs = (await db.execute(select(Media).where(Media.title == "Family Vacation 2024"))).scalars().all()
+            return warnings, stats, stubs
+
+    async def test_unmatched_item_is_stubbed_and_warned_by_default(self):
+        warnings, stats, stubs = await self._pull(False)
+        self.assertEqual(len(stubs), 1)
+        self.assertEqual([w["title"] for w in warnings], ["Family Vacation 2024"])
+
+    async def test_unmatched_item_is_skipped_silently_when_ignored(self):
+        warnings, stats, stubs = await self._pull(True)
+        self.assertEqual(stubs, [])
+        self.assertEqual(warnings, [])
+        self.assertEqual(stats["skipped"], 1)
+        self.assertEqual(stats["errors"], 0)

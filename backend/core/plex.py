@@ -368,6 +368,24 @@ async def get_account_id(url: str, token: str, username: str) -> Optional[int]:
     return None
 
 
+def account_matches_username(account: Optional[Dict], username: Optional[str]) -> bool:
+    """True when a plex.tv account (as returned by get_account) is the user
+    a connection is scoped to via server_username. Plex identifies the same
+    person by username, display title or email depending on where you look,
+    so any of them counts."""
+    if not account or not username:
+        return False
+    wanted = username.strip().lower()
+    if not wanted:
+        return False
+    names = {
+        str(account.get(key) or "").strip().lower()
+        for key in ("username", "title", "email")
+    }
+    names.discard("")
+    return wanted in names
+
+
 METADATA_BASE = "https://metadata.provider.plex.tv"
 DISCOVER_BASE = "https://discover.provider.plex.tv"
 PLEX_TV_BASE  = "https://plex.tv"
@@ -836,6 +854,37 @@ async def mark_watched(url: str, token: str, rating_key: str, client: httpx.Asyn
             return r.status_code < 400
         async with httpx.AsyncClient(timeout=PUSH_TIMEOUT, follow_redirects=False) as c:
             r = await c.get(f"{url.rstrip('/')}/:/scrobble", headers=headers, params=params)
+            return r.status_code < 400
+    except Exception:
+        return False
+
+async def set_progress(
+    url: str,
+    token: str,
+    rating_key: str,
+    position_ms: int,
+    client: httpx.AsyncClient | None = None,
+) -> bool:
+    """Set the resume point of a Plex item, so it shows as partly watched and
+    lands in Continue Watching.
+
+    /:/progress writes the account's viewOffset directly, the same call Plex's
+    own clients make when they save a position. It is not a playback report
+    the way /:/timeline is, so it does not start a session in Now Playing.
+    """
+    headers = {"X-Plex-Token": token, "Accept": "application/json"}
+    params = {
+        "key": rating_key,
+        "identifier": "com.plexapp.plugins.library",
+        "time": str(max(int(position_ms), 0)),
+        "state": "stopped",
+    }
+    try:
+        if client:
+            r = await client.get(f"{url.rstrip('/')}/:/progress", headers=headers, params=params)
+            return r.status_code < 400
+        async with httpx.AsyncClient(timeout=PUSH_TIMEOUT, follow_redirects=False) as c:
+            r = await c.get(f"{url.rstrip('/')}/:/progress", headers=headers, params=params)
             return r.status_code < 400
     except Exception:
         return False

@@ -17,6 +17,7 @@ from dependencies import get_current_user_or_api_key_strict
 from models.profile import UserProfileData
 from models.users import User
 from routers import profile as profile_router
+from routers.profile import account as profile_account
 
 
 # Same SQLite-can't-compile-Postgres-JSONB workaround as
@@ -42,7 +43,7 @@ class UpdateProfileRouteWiringTests(unittest.TestCase):
     preferences too."""
 
     def test_update_profile_uses_the_strict_or_api_key_dependency(self):
-        sig = inspect.signature(profile_router.update_profile)
+        sig = inspect.signature(profile_account.update_profile)
         self.assertIs(sig.parameters["current_user"].default.dependency, get_current_user_or_api_key_strict)
 
 

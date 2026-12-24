@@ -6,6 +6,7 @@ models/events.py User
 models/follows.py User
 models/follows.py User
 models/lists.py Media
+models/lists.py Media
 models/lists.py User
 models/media.py Collection
 models/media.py ListItem
@@ -25,7 +26,6 @@ models/users.py OidcIdentity
 models/users.py Rating
 models/users.py UserProfileData
 models/users.py WatchEvent
-routers/sync.py json
-routers/sync.py json
+routers/profile/common.py ShowModel
 routers/trakt.py Coroutine
 tests/test_sync.py WatchEvent

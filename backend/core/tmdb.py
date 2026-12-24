@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import time
 import httpx
 from core.config import settings
@@ -8,9 +9,17 @@ TMDB_BASE_V4 = "https://api.themoviedb.org/4"
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p"
 
 # Errors that are worth retrying (transient). 404/4xx are permanent — don't retry.
-_RETRYABLE = (httpx.ConnectError, httpx.TimeoutException, httpx.RemoteProtocolError)
+# ReadError/WriteError cover a kept-alive connection that went stale (reset by
+# TMDB's edge or a NAT/proxy in between): the retry opens a fresh one.
+_RETRYABLE = (
+    httpx.ConnectError, httpx.TimeoutException, httpx.RemoteProtocolError,
+    httpx.ReadError, httpx.WriteError,
+)
 
 DEFAULT_CACHE_TTL = 1800  # 30 minutes — TMDB metadata/discovery results don't need to be fresher than this
+# How long past its TTL a cached response is still served (while it refreshes
+# in the background) instead of making the caller wait; same as CREDITS_TTL.
+_MAX_STALE = 7 * 24 * 3600
 
 # Crew jobs surfaced in a title's "Crew" tab - a curated allowlist, not a
 # department filter: TMDB's "Production" department alone pulls in Casting,
@@ -61,8 +70,8 @@ def _breaker_record_failure() -> None:
 
 
 class _TTLCache:
-    """Minimal bounded in-process cache: TTL expiry checked lazily on read, oldest
-    entry evicted on overflow (dict insertion order). No shared/multi-worker
+    """Minimal bounded in-process cache: entries outlive their TTL so _get can
+    serve them stale; least recently used evicted on overflow. No shared/multi-worker
     guarantees — fine here since scrob runs a single uvicorn process; this just
     avoids re-hitting TMDB for identical requests within the TTL window, which is
     what was actually making every click slow for users far from TMDB's servers."""
@@ -71,23 +80,52 @@ class _TTLCache:
         self._store: dict[tuple, tuple[float, dict]] = {}
         self._maxsize = maxsize
 
-    def get(self, key: tuple):
-        entry = self._store.get(key)
-        if entry is None:
-            return None
-        expires_at, value = entry
-        if time.monotonic() >= expires_at:
-            del self._store[key]
-            return None
-        return value
+    def get(self, key: tuple) -> tuple[float, dict] | None:
+        entry = self._store.pop(key, None)
+        if entry is not None:
+            self._store[key] = entry
+        return entry
 
     def set(self, key: tuple, value: dict, ttl: float) -> None:
-        if key not in self._store and len(self._store) >= self._maxsize:
+        self._store.pop(key, None)
+        if len(self._store) >= self._maxsize:
             self._store.pop(next(iter(self._store)))
         self._store[key] = (time.monotonic() + ttl, value)
 
 
 _cache = _TTLCache()
+
+# One pooled client for the whole process, opened and closed by main.lifespan:
+# a client per call rebuilt its TLS context (blocking the event loop) and paid
+# DNS + TCP + TLS on every request. httpx only evicts idle connections lazily
+# (on the next request), so idle connections TMDB's edge has already closed sit
+# half-closed in CLOSE_WAIT until then. Cap max_keepalive_connections (an
+# explicit Limits() leaves it unbounded) and keep keepalive_expiry short (#588).
+# No connection cap, as before: a pool wait would
+# count against _HTTP_TIMEOUT and could trip the breaker.
+# http2: over HTTP/1.1 each concurrent request needs its own connection, so a
+# fan-out of N requests after the pool went idle opened N connections and did
+# N DNS lookups. HTTP/2 multiplexes the whole burst over one connection.
+_client: httpx.AsyncClient | None = None
+
+
+def init_client() -> None:
+    global _client
+    _client = httpx.AsyncClient(
+        http2=True,
+        timeout=httpx.Timeout(_HTTP_TIMEOUT),
+        limits=httpx.Limits(
+            max_connections=None, max_keepalive_connections=5, keepalive_expiry=30.0
+        ),
+    )
+
+
+async def close_client() -> None:
+    global _client
+    # Cleared first: a call racing shutdown falls back instead of using a closed client.
+    client, _client = _client, None
+    if client is not None:
+        await client.aclose()
 
 
 def get_headers(api_key: str = None) -> dict:
@@ -116,23 +154,59 @@ async def _get(
     jobs. Pass cache_ttl=None to bypass caching (e.g. validate_api_key, where the
     response genuinely depends on which key was used).
 
-    Raises TMDBUnavailable immediately (no HTTP attempt) while the circuit
-    breaker is open — see the _breaker_* helpers above.
-    """
-    cache_key = None
-    if cache_ttl is not None:
-        cache_key = (url, tuple(sorted((params or {}).items())))
-        cached = _cache.get(cache_key)
-        if cached is not None:
-            return cached
+    An entry past its TTL is returned at once and refreshed in the background;
+    only one more than _MAX_STALE past it makes the caller wait. A failed
+    refresh keeps the old entry, so it keeps serving while TMDB is down.
 
+    On a miss, raises TMDBUnavailable immediately (no HTTP attempt) while the
+    circuit breaker is open — see the _breaker_* helpers above.
+    """
+    if cache_ttl is None:
+        return await _fetch(url, headers, params, max_retries)
+    key = (url, tuple(sorted((params or {}).items())))
+    entry = _cache.get(key)
+    if entry is not None:
+        expires_at, value = entry
+        now = time.monotonic()
+        if now < expires_at:
+            return value
+        if now < expires_at + _MAX_STALE:
+            _refresh(key, url, headers, params, max_retries, cache_ttl)
+            return value
+    return await asyncio.shield(_refresh(key, url, headers, params, max_retries, cache_ttl))
+
+
+_inflight: dict[tuple, asyncio.Task] = {}
+
+
+def _refresh(key: tuple, url: str, headers: dict, params: dict, max_retries: int, ttl: float) -> asyncio.Task:
+    """The one in-flight fetch for `key`, started if there is none. Concurrent
+    callers share it, and as its own task it survives a cancelled caller."""
+    task = _inflight.get(key)
+    if task is None:
+        task = asyncio.create_task(_fetch(url, headers, params, max_retries))
+        _inflight[key] = task
+
+        def done(t: asyncio.Task) -> None:
+            _inflight.pop(key, None)
+            # t.exception() also marks a background failure as retrieved (no asyncio warning).
+            if not t.cancelled() and t.exception() is None:
+                _cache.set(key, t.result(), ttl)
+
+        task.add_done_callback(done)
+    return task
+
+
+async def _fetch(url: str, headers: dict, params: dict, max_retries: int) -> dict:
     if _breaker_blocked():
         raise TMDBUnavailable("TMDB circuit breaker open")
 
     last_exc: Exception | None = None
     for attempt in range(max_retries + 1):
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(_HTTP_TIMEOUT)) as client:
+            # No shared client outside the app lifespan (unit tests, scripts).
+            async with (contextlib.nullcontext(_client) if _client is not None
+                        else httpx.AsyncClient(timeout=httpx.Timeout(_HTTP_TIMEOUT))) as client:
                 r = await client.get(url, headers=headers or {}, params=params)
                 if r.status_code == 429:
                     wait = int(r.headers.get("Retry-After", 2 ** (attempt + 1)))
@@ -143,8 +217,6 @@ async def _get(
                     continue
                 r.raise_for_status()
                 data = r.json()
-                if cache_key is not None:
-                    _cache.set(cache_key, data, cache_ttl)
                 _breaker_record_success()
                 return data
         except _RETRYABLE as e:
@@ -458,6 +530,7 @@ async def discover_movies(
     page: int = 1,
     genre_id: int | None = None,
     genre_ids: list[int] | None = None,  # OR'd via TMDB's "|" syntax; takes priority over genre_id if both given
+    without_genre_ids: list[int] | None = None,  # genres to leave out; any match excludes ("|" = OR)
     year: int | None = None,
     min_rating: float | None = None,
     vote_count_min: int | None = None,
@@ -480,6 +553,8 @@ async def discover_movies(
         params["with_genres"] = "|".join(str(g) for g in genre_ids)
     elif genre_id:
         params["with_genres"] = genre_id
+    if without_genre_ids:
+        params["without_genres"] = "|".join(str(g) for g in without_genre_ids)
     if year:
         params["primary_release_year"] = year
     if min_rating:
@@ -502,6 +577,7 @@ async def discover_shows(
     page: int = 1,
     genre_id: int | None = None,
     genre_ids: list[int] | None = None,  # OR'd via TMDB's "|" syntax; takes priority over genre_id if both given
+    without_genre_ids: list[int] | None = None,  # genres to leave out; any match excludes ("|" = OR)
     year: int | None = None,
     min_rating: float | None = None,
     vote_count_min: int | None = None,
@@ -526,6 +602,8 @@ async def discover_shows(
         params["with_genres"] = "|".join(str(g) for g in genre_ids)
     elif genre_id:
         params["with_genres"] = genre_id
+    if without_genre_ids:
+        params["without_genres"] = "|".join(str(g) for g in without_genre_ids)
     if year:
         params["first_air_date_year"] = year
     if min_rating:

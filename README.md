@@ -43,6 +43,7 @@ Scrob syncs your libraries from **Jellyfin**, **Plex**, **Emby**, **Nuvio**, **A
   - [Scheduling, Full Resync, and Limitations](#scheduling-full-resync-and-limitations)
 - [Simkl Synchronization](#simkl-synchronization)
 - [MDBList Synchronization](#mdblist-synchronization)
+- [Watchlist](#watchlist)
 - [Webhooks](#webhooks-real-time-scrobbling)
   - [Jellyfin](#jellyfin)
   - [Plex](#plex)
@@ -61,13 +62,14 @@ Scrob syncs your libraries from **Jellyfin**, **Plex**, **Emby**, **Nuvio**, **A
 - **Keep providers in sync**: Keep collection membership, watched status, and playback progress synchronized between media servers, Nuvio, and Stremio. Supports multiple server instances and Nuvio profiles.
 - **Real-time scrobbling**: Webhooks from Jellyfin, Plex, Emby, and Kodi update your watch state as you play - no manual sync needed.
 - **Manual scrobble**: Start a watching session directly from any movie or episode page. Pause, resume, stop, or mark as watched - session progress shows live on the home screen.
-- **Trakt integration**: Sync your watched history, ratings, and lists from Trakt, and push Scrob activity back to Trakt automatically. Connecting live requires a Trakt VIP subscription (a recent Trakt-side restriction) - everyone else can still import via a Trakt data export, no VIP needed. See [Trakt Synchronization](#trakt-synchronization).
+- **Trakt integration**: Sync your watched history, ratings, and lists from Trakt, and push Scrob activity back to Trakt automatically. Connecting live needs your own Trakt API app, which is free to create. You can also import a Trakt data export instead. See [Trakt Synchronization](#trakt-synchronization).
 - **Simkl integration**: Sync your watched history and ratings from Simkl, and push Scrob activity back to Simkl automatically.
 - **MDBList integration**: Pull watched history, ratings, and watchlist items from MDBList, and optionally push Scrob changes back using an MDBList API key.
 - **Bingebase integration**: Push watch history and live scrobbles to your Bingebase account via personal Webhook URL.
-- **Watch history & ratings**: Track every movie and episode you've watched, including multiple plays with individual timestamps. Log plays manually with a custom date, or remove individual entries - all from the watched button on any movie or episode page. Rate them on a 10-point scale with optional reviews.
+- **Watch history & ratings**: Track every movie and episode you've watched, including multiple plays with individual timestamps. Log plays manually with a custom date, or remove individual entries - all from the watched button on any movie or episode page. Turn on **One-click watched** in Settings to log a play with a single click instead. Every show, season and list has its own history page. Rate them on a 10-point scale with optional reviews.
 - **Season ratings**: Rate individual seasons separately from the overall show.
 - **Rewatches**: Start a rewatch on any show and Scrob tracks progress for that cycle separately, without touching your original watch history.
+- **Watchlist**: One watchlist that Plex, Trakt, MDBList and Simkl all sync with, so a title added on any of them shows up once and reaches the others. See [Watchlist](#watchlist).
 - **Personal lists**: Create and curate lists of movies and shows. Mark them public to share with other users on the same instance.
 - **Comments**: Leave comments on movies, shows, seasons, and episodes.
 - **Social**: Follow other users and see their activity.
@@ -78,11 +80,13 @@ Scrob syncs your libraries from **Jellyfin**, **Plex**, **Emby**, **Nuvio**, **A
 - **Search**: Search TMDB across movies, shows, people, and collections, merged with your local library data.
 - **Pick a Movie / Pick a Show**: Get a suggestion on what to watch next from your library or your streaming services based on your preferences.
 - **Trending & Airing Today**: Daily trending movies and shows from TMDB, plus episodes airing today filtered to your collection.
-- **Episode calendar**: A 15-day episode-by-episode schedule for shows you've collected or are watching.
-- **Continue Watching & Next Up**: Dashboard cards showing in-progress items and the next episode to watch in each series.
+- **Episode calendar**: A 15-day episode-by-episode schedule for shows you've collected, are watching, or have on your watchlist.
+- **Continue Watching & Next Up**: Dashboard cards showing in-progress items and the next episode to watch in each series, with quick Watched, Lists and Collected actions on the Next Up banner.
+- **Your homepage, your way**: Reorder or hide the homepage sections in Settings, and switch Next Up, Shows and Movies between the poster grid and a compact list.
+- **Spoiler protection (opt-in)**: Blur episode titles, descriptions, images, ratings, runtime or comments on episodes you haven't watched yet. Click a blurred part to reveal it.
 - **Statistics**: A per-user stats page - watch time, activity charts, ratings breakdown, and most-watched people/networks - filterable by all-time, year, month, week, or a custom period.
 - **Season & episode tracking**: Detailed season views with per-episode watched state and progress.
-- **Episode ordering**: Watch a show in an alternate episode order - DVD, absolute, alternate or regional order from TheTVDB, or any TMDB episode group (story arc, production, digital). Chosen per show from the **Episode order** control on the show page; every surface the show's episodes appear on - show, season and episode pages, Next Up, Now Playing, the calendar, history and cards - renumbers to match. TheTVDB-sourced orders need a TheTVDB key; TMDB episode groups don't.
+- **Episode ordering**: Watch a show in an alternate episode order - DVD, absolute, alternate or regional order from TheTVDB, or any TMDB episode group (story arc, production, digital). Chosen per show from the **Episode order** control on the show page; every surface the show's episodes appear on - show, season and episode pages, Next Up, Now Playing, the calendar, history and cards - renumbers to match. Season navigation follows the selected order, including shows outside the local library and shows whose first display season is greater than 1. Unique distinctive episode titles can match across different TMDB and TVDB broadcast dates. Forcing an episode-order refresh rebuilds both the TMDB–TVDB mapping and the selected order’s display positions. TheTVDB-sourced orders need a TheTVDB key; TMDB episode groups don't.
 - **Cast & crew pages**: Full filmography for any person, linked to your library.
 - **Radarr & Sonarr integration**: Add movies and shows to Radarr/Sonarr directly from the Scrob UI.
 - **Plex watchlist automation**: Automatically send items from your Plex watchlist (and selected friends' watchlists) to Radarr or Sonarr.
@@ -275,7 +279,7 @@ docker run -d \
 
 ### First Setup
 
-1. Open `http://localhost:7330` and create your account.
+1. Open `http://localhost:7330` and create your account. The first account becomes admin and needs the **setup token**: Scrob prints it to the server log on startup (`docker compose logs scrob`) and stores it in `DATA_DIR/setup-token`, or you can set your own with `SETUP_TOKEN`.
 2. Go to **Settings → General** to add your TMDB Read Access Token, then open **Connections → Media Players** to connect Jellyfin, Plex, Emby, Nuvio, or Stremio.
 3. Select which libraries and synchronization directions to enable, then trigger your first sync.
 
@@ -295,18 +299,54 @@ Database migrations run automatically on startup - no manual steps required.
 |---|---|---|
 | `SECRET_KEY` | - | **Required.** JWT signing key. Generate with `openssl rand -hex 32`. |
 | `DATABASE_URL` | - | **Required** (standard image). PostgreSQL connection string (`postgresql+asyncpg://...`). Optional on the omnibus image - if omitted, the embedded database is used. |
-| `ENABLE_REGISTRATIONS` | `false` | Allow new users to register. The first user can always register regardless of this setting. |
+| `ENABLE_REGISTRATIONS` | `false` | Allow new users to register. The first user can always register regardless of this setting, using the setup token (see `SETUP_TOKEN`). |
+| `SETUP_TOKEN` | *(generated)* | Token required to create the first (admin) account or restore a backup while the instance has no users. When unset, one is generated, printed to the server log and stored in `DATA_DIR/setup-token` until the first account exists. |
 | `REGISTRATION_MAX_ALLOWED_USERS` | `0` | Maximum number of registered users. `0` = unlimited. |
 | `SESSION_REMEMBER_DAYS` | `30` | How long a login lasts when **Stay logged in** is ticked on the login page, for password and SSO logins. Without it a login lasts 7 days. |
+| `LIST_IMPORT_MAX_ITEMS` | `10000` | Maximum number of items imported from a TMDB, TVDB, IMDb or MDBList list. Imports run in the background; a list longer than this is cut off and the import dialog says so. |
 | `TZ` | `UTC` | Container timezone (e.g. `Europe/Lisbon`). |
 | `PUID` | `1000` | User ID to run the process as. |
 | `PGID` | `1000` | Group ID to run the process as. |
 | `BACKEND_PORT` | `7331` | Internal port the backend binds to. Override only if `7331` conflicts on bare metal. |
+| `LOG_LEVEL` | `INFO` | Log verbosity: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Setting `WARNING` or higher hides the per-request access log entirely. |
+| `ACCESS_LOG_EXCLUDE` | webhooks and polled endpoints | Comma-separated path prefixes whose successful requests (status below 400) are not access-logged. Failed requests are always logged. Defaults to `/webhooks/,/auth/me,/auth/settings,/auth/session/renew,/sync/status,/history/now-playing,/admin/requests/pending-count`. Set it to an empty value to log every request. |
 | `OIDC_ENABLED` | `false` | Enable OIDC login. |
 | `OIDC_DISCOVERY_URL` | - | OpenID discovery document URL. When set, Scrob validates `id_token` signatures (JWKS), issuer, audience, and nonce. |
 | `OIDC_DISABLE_PASSWORD_LOGIN` | `false` | Enforce OIDC-only login (disables username/password). |
 
+#### Reducing log noise
+
+By default Scrob does not log the successful webhook calls (media servers post on every playback progress tick) or the endpoints the web UI polls. To go further:
+
+```yaml
+environment:
+  LOG_LEVEL: WARNING                                   # no per-request lines at all
+  # ACCESS_LOG_EXCLUDE: "/webhooks/,/history/"         # or choose your own noisy prefixes
+  # ACCESS_LOG_EXCLUDE: ""                             # or log every request again
+```
+
 See `docker-compose.yaml` for the full list of OIDC variables and other variables.
+
+### Docker secrets
+
+Any setting can be read from a file instead of an environment variable by adding the `_FILE` suffix to its name, which is how Docker Compose secrets are mounted under `/run/secrets`. This works for every variable in the table above, including `SECRET_KEY`, `POSTGRES_PASSWORD`, `SMTP_PASSWORD` and `OIDC_CLIENT_SECRET`. If both `NAME` and `NAME_FILE` are set, `NAME` wins. A trailing newline in the file is ignored, and Scrob refuses to start if a `_FILE` path cannot be read.
+
+```yaml
+services:
+  scrob:
+    environment:
+      SECRET_KEY_FILE: /run/secrets/scrob_secret_key
+      POSTGRES_PASSWORD_FILE: /run/secrets/scrob_db_password
+    secrets:
+      - scrob_secret_key
+      - scrob_db_password
+
+secrets:
+  scrob_secret_key:
+    file: ./secrets/scrob_secret_key.txt
+  scrob_db_password:
+    file: ./secrets/scrob_db_password.txt
+```
 
 ### Reverse proxy
 
@@ -341,7 +381,7 @@ With no key configured, all of the above fall back to TMDB-only behaviour; nothi
 
 | Type | Where | Auth | Notes |
 |---|---|---|---|
-| Free **project** key | [thetvdb.com/api-information](https://thetvdb.com/api-information) | API key only | Free for projects under the revenue threshold in TheTVDB's terms. Requires attribution — Scrob displays a "Metadata provided by TheTVDB" link on every TVDB-sourced page and in **About**. |
+| Free **project** key | [thetvdb.com/api-information](https://thetvdb.com/api-information) | API key only | Free for projects under the revenue threshold in TheTVDB's terms. Requires attribution - Scrob displays a "Metadata provided by TheTVDB" link on every TVDB-sourced page and in **About**. |
 | **Subscriber-supported** key | TheTVDB dashboard | API key **+ subscriber PIN** | Enter both the key and the PIN in Scrob. |
 
 Configure it per-user in **Settings → General → TVDB API Key** (with the **Subscriber PIN** field for a subscriber key), or server-wide in **Admin → Settings → TVDB** as a fallback for all users. Use **Test key** to verify the pair before saving.
@@ -420,22 +460,24 @@ Inbound Nuvio identifiers are normalized to TMDB for Scrob's internal matching. 
 
 ## Trakt Synchronization
 
-Trakt now requires a **Trakt VIP** subscription to create a new API application (the client ID/secret used below) - a restriction Trakt introduced on their end, not a Scrob limitation. There are two ways to get your Trakt data into Scrob depending on whether you have VIP:
+There are two ways to get your Trakt data into Scrob:
 
-| | Requires VIP | Imports | Pushes Scrob → Trakt |
+| | Needs | Imports | Pushes Scrob → Trakt |
 |---|---|---|---|
-| **OAuth connection** | Yes (to create the API app) | Watched history, ratings, lists - kept in sync automatically | Yes - watched status, ratings, collection, lists, live "now watching" |
-| **Export import** | No | Watched history, ratings (including per-episode), lists - one-time snapshot per upload | No - pull only |
+| **OAuth connection** | Your own Trakt API app (free) | Watched history, ratings, lists - kept in sync automatically | Yes - watched status, ratings, collection, lists, live "now watching" |
+| **Export import** | Nothing | Watched history, ratings (including per-episode), lists - one-time snapshot per upload | No - pull only |
 
-### OAuth connection (VIP)
+### OAuth connection
 
-1. Go to [trakt.tv/oauth/applications/new](https://trakt.tv/oauth/applications/new) and create an application to get a Client ID and Client Secret.
-2. Open **Connections → Media Trackers → Trakt**, paste them in, and select **Connect Trakt**.
+Creating a Trakt API app no longer needs VIP: Trakt asks for a GitHub account linked in its developer portal instead. Since October 1, 2026, new apps get a Client ID but no Client Secret. Scrob works either way: without a secret it signs in with PKCE, and an older app that still has a secret keeps working as before.
+
+1. Go to [trakt.tv/oauth/applications/new](https://trakt.tv/oauth/applications/new) and create an application. Use `urn:ietf:wg:oauth:2.0:oob` as the redirect URI.
+2. Open **Connections → Media Trackers → Trakt**, paste the Client ID (and the Client Secret, only if your app has one), and select **Connect Trakt**.
 3. Enter the code shown at the provided URL to authorize, on trakt.tv.
 4. Choose what to import under **Trakt → Scrob**, then select **Pull** (incremental) or **Full resync**.
 5. Enable the desired **Scrob → Trakt** options to push watched status, ratings, collection, lists, or live scrobbling back to Trakt.
 
-### Export import (no VIP required)
+### Export import
 
 1. On trakt.tv, go to **Settings → Data** and select **Export now** to download your export zip.
 2. In Scrob, open **Connections → Import**, select the **Trakt** tab, then drop the zip on the upload box (or click it to browse).
@@ -506,7 +548,7 @@ Scrob signs in with Simkl's AUTH V2 device flow through its own Simkl app, and r
 |---|---|---|
 | Simkl → Scrob | **Watched history** | Imports watched movies and episodes. |
 | Simkl → Scrob | **Ratings** | Imports ratings. |
-| Simkl → Scrob | **Lists / Watchlist** | Imports "plan to watch" items into a managed **Simkl - Watchlist** list. |
+| Simkl → Scrob | **Lists / Watchlist** | Syncs "plan to watch" items into the [Watchlist](#watchlist): new ones are added, ones removed on Simkl are removed. |
 | Simkl → Scrob | **Dropped shows** | Marks shows you dropped on Simkl as dropped in Scrob. Only shows Scrob already knows are marked, and a show un-dropped on Simkl is not un-dropped in Scrob. Off by default. |
 | Scrob → Simkl | **Watched status** | Pushes watched and unwatched changes made in Scrob or imported from another connected provider. |
 | Scrob → Simkl | **Ratings** | Pushes rating changes. |
@@ -522,15 +564,40 @@ The manual **Push** action sends the complete enabled watched-history and rating
 1. Open **Connections → Media Trackers → MDBList**.
 2. Copy the API key from [MDBList Preferences](https://mdblist.com/preferences), paste it into Scrob, and select **Save Changes**.
 3. Choose the data to import under **MDBList → Scrob**, then select **Pull**. MDBList pulls run only when this button is selected.
-4. To send changes back, enable the required **Scrob → MDBList** options. Watched-state and rating edits are pushed as they happen; edits to the managed **MDBList - Watchlist** are pushed to the MDBList watchlist.
+4. To send changes back, enable the required **Scrob → MDBList** options. Watched-state and rating edits are pushed as they happen; edits to the [Watchlist](#watchlist) are pushed to the MDBList watchlist.
 
-The manual **Push** action sends the complete enabled watched, ratings, or managed-watchlist snapshot. MDBList pagination follows `next_cursor` and requests the documented maximum of 1,000 items per page.
+The manual **Push** action sends the complete enabled watched or ratings snapshot and reconciles the watchlist. MDBList pagination follows `next_cursor` and requests the documented maximum of 1,000 items per page.
 
 **Auto Pull** and **Auto Push** can run independently every 15 minutes, 30 minutes, 1 hour, 3 hours, 6 hours, 12 hours, 24 hours, or 48 hours.
+
+## Watchlist
+
+Every user has one **Watchlist**, shown first under **Lists**. It can't be deleted. Plex, Trakt, MDBList and Simkl all sync their watchlist with it, instead of each filling a list of its own, so Scrob works as the hub between them:
+
+- A title added on one service lands on the Watchlist once, and goes out to every other service with watchlist push enabled on its next sync.
+- A title removed on a service is removed from the Watchlist, and then from the other services with push enabled.
+- A title added or removed in Scrob is pushed to those services right away.
+
+Each service remembers what its watchlist looked like after its last sync, so it can tell a removal from a title that was never there. A service that only pulls (Simkl, or any service with push off) adds and removes only what changed on that service, and never removes titles that came from somewhere else. A sync that would remove more than half of a watchlist of 10 or more titles is skipped as a probably broken fetch.
+
+| Service | Pull setting | Push setting |
+|---|---|---|
+| Plex | **Watchlist** under the connection's import options | **Watchlist** under its push options |
+| Trakt | **Lists** | **Lists** |
+| MDBList | **Watchlist** | **Watchlist** |
+| Simkl | **Lists / Watchlist** | none (Simkl has no watchlist push) |
+
+Only whole movies and shows take part. Seasons added to the Watchlist stay in Scrob.
+
+API clients use `GET /api/proxy/lists/watchlist` to get the Watchlist's id, then the usual `/api/proxy/lists/{id}/items` endpoints.
+
+When upgrading from a version with per-service lists, the "Trakt - Watchlist", "Plex - Watchlist", "MDBList - Watchlist" and "Simkl - Watchlist" lists are merged into the Watchlist, without duplicates. The old lists are kept, renamed with "(old)", and no longer sync. Delete them once you've checked the Watchlist. The first sync of each service after the upgrade only adds titles and never removes any.
 
 ## Webhooks (Real-time Scrobbling)
 
 Webhooks update your watch history and Continue Watching in real time. Each user's webhook URL is shown in **Connections** next to the relevant integration.
+
+Items Scrob can't match to TMDB (home videos, unmatched library items) are tracked without metadata by default. Turn on **Ignore unmatched items** on a Jellyfin, Plex or Emby connection to skip them in webhooks and syncs instead.
 
 ```
 # Jellyfin, Plex, Emby - connection_id is shown in Connections next to each server
@@ -558,6 +625,16 @@ Plex webhooks require a **Plex Pass** subscription.
 1. Go to [plex.tv/account](https://www.plex.tv/account/) → **Webhooks → Add Webhook**.
 2. Paste your Scrob Plex webhook URL.
 3. In Scrob → Connections, enter your **Plex username** so events are attributed to the right account.
+
+#### Playback progress to Plex
+
+Turn on **Scrob → Plex → Playback progress** on a Plex connection to send Scrob's Continue Watching to Plex, so a movie or episode you stopped part way on another player (Kodi, Jellyfin, Emby, or an app using Scrob's player webhook) shows as in progress in Plex and resumes there.
+
+- **Push** and **Auto Push** write every resume point to Plex, looking titles up in the Plex libraries when Scrob hasn't seen them on that server yet. Auto Push skips positions it already sent.
+- A stop from a player other than Plex is sent right away, without waiting for Auto Push, for titles Scrob has already seen on that Plex server. Others follow on the next push.
+- Scrob never moves Plex backwards: a title Plex played more recently than Scrob recorded its position is left alone.
+
+Like the other Plex pushes, this uses the connection's token, so it sets the resume point of the Plex account that token belongs to.
 
 ### Emby
 
@@ -589,7 +666,7 @@ Scrob supports any standards-compliant OpenID Connect provider (Authelia, Authen
 
 ### Minimal config
 
-Add these to the `environment:` section of the `scrob` service in your `docker-compose.yaml` (or `docker-compose.yml` for the omnibus image), or to your `.env` file if you run from source — same place as `DATABASE_URL`, `SECRET_KEY`, and the SMTP vars.
+Add these to the `environment:` section of the `scrob` service in your `docker-compose.yaml` (or `docker-compose.yml` for the omnibus image), or to your `.env` file if you run from source - same place as `DATABASE_URL`, `SECRET_KEY`, and the SMTP vars.
 
 ```yaml
 OIDC_ENABLED: "true"
@@ -600,9 +677,9 @@ OIDC_AUTH_URL: "https://auth.yourdomain.com/application/o/authorize/"
 OIDC_TOKEN_URL: "https://auth.yourdomain.com/application/o/token/"
 OIDC_USERINFO_URL: "https://auth.yourdomain.com/application/o/userinfo/"
 OIDC_REDIRECT_URL: "https://scrob.yourdomain.com/oidc-callback"
-# Recommended — enables id_token signature verification and (issuer, sub) binding:
+# Recommended - enables id_token signature verification and (issuer, sub) binding:
 OIDC_DISCOVERY_URL: "https://auth.yourdomain.com/application/o/scrob/.well-known/openid-configuration"
-# Optional — enables RP-initiated SSO logout (populated from discovery when unset):
+# Optional - enables RP-initiated SSO logout (populated from discovery when unset):
 # OIDC_LOGOUT_URL: "https://auth.yourdomain.com/application/o/scrob/end-session/"
 # OIDC_SCOPES: "openid email profile"     # default shown
 # OIDC_IDENTIFIER_FIELD: "email"          # userinfo field used only in compat mode
@@ -620,13 +697,13 @@ OIDC_AUTO_CREATE_USERS: "true"
 ### MFA, logout, and account linking
 
 - SSO uses the IdP's MFA (number-matching push, passkey, TOTP, etc.). Scrob's own TOTP only runs on password logins.
-- If `OIDC_LOGOUT_URL` is set (or `end_session_endpoint` is present in your discovery document), logging out of Scrob also ends the IdP session. Otherwise Scrob just clears its own cookie — leave it unset for providers that don't offer RP-initiated logout (e.g. Google).
+- If `OIDC_LOGOUT_URL` is set (or `end_session_endpoint` is present in your discovery document), logging out of Scrob also ends the IdP session. Otherwise Scrob just clears its own cookie - leave it unset for providers that don't offer RP-initiated logout (e.g. Google).
 - Existing local accounts with the same **verified** email as the SSO user are linked automatically on first SSO login - the account, library, and TOTP all stay. Scrob never links to an account whose IdP marks `email_verified: false`.
 
 ### Notes
 
 - Setting `OIDC_DISCOVERY_URL` (or both `OIDC_ISSUER` and `OIDC_JWKS_URL`) enables `id_token` signature verification and `(issuer, sub)` identity binding. Without them, Scrob matches users by the `OIDC_IDENTIFIER_FIELD` userinfo claim and logs a warning on first login.
-- The first account created on an empty Scrob instance becomes admin, whether that happens via local registration or SSO. Group and role claims from the IdP are ignored.
+- The first account created on an empty Scrob instance becomes admin, whether that happens via local registration or SSO. Local registration needs the setup token (see `SETUP_TOKEN`); SSO relies on your IdP to decide who may sign in. Group and role claims from the IdP are ignored.
 
 ## Email Validation & SMTP
 
@@ -712,6 +789,26 @@ npm run dev
 ```
 
 The frontend dev server starts on `http://localhost:4321` and proxies API calls to the backend on `7331`.
+
+### UI text and translations
+
+User-facing text lives in message catalogs in `frontend/messages/`, compiled by [Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs). New text goes into `en.json`; the other catalogs hold its translations, and a string missing from one shows in English.
+
+1. Add a key to `frontend/messages/en.json`, prefixed with the page or area (`history_empty`). Reuse a `common_*` key when one fits.
+2. Call it in frontmatter or in a `<script>`: `import { m } from "../paraglide/messages.js"`, then `m.history_empty()`, or `m.episodes_left({ count })` with parameters. A key that doesn't exist fails `npm run build`.
+3. Format dates and numbers with the helpers in `frontend/src/lib/format.ts` (`formatDate`, `formatNumber`, ...) rather than `toLocaleString()`, so they follow the UI language and the viewer's region.
+
+In VS Code, the [Sherlock](https://marketplace.visualstudio.com/items?itemName=inlang.vs-code-extension) extension shows each message's English text next to its `m.*()` call, and extracts selected text into a new key.
+
+Plurals use the variant format (see `episodes_left` in `en.json`), with a `=*` catch-all. A message rendered with `set:html` may contain markup: pass every interpolated value through `escapeHtml` from `format.ts`.
+
+#### Adding a language
+
+1. Add its code to `locales` in `frontend/project.inlang/settings.json`, for example `["en", "fr", "de"]`. A regional variant is a tag such as `pt-PT` (European Portuguese, shipped); the file is then `pt-PT.json`.
+2. Create `frontend/messages/<code>.json` (copy `en.json` as a starting point) and translate the values. A key left out shows in English, so a partial translation works.
+3. Rebuild the frontend (restart the dev server if it is running).
+
+The language shows up in the pickers (Settings and the signed-out pages) on its own: English comes first, the rest follow in order of language code, and each is labelled in its own language ("Deutsch", "Français"), generated from the browser's built-in language data. The backend needs no change: it only checks that a saved code looks like a language code, and a code that isn't shipped falls back to English. English is the default, so a user only sees another language after picking it.
 
 </details>
 

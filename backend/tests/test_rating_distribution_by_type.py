@@ -4,7 +4,7 @@ import unittest
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from routers import profile as profile_router
+from routers.profile.stats import _format_rating_distribution
 
 
 class FormatRatingDistributionTests(unittest.TestCase):
@@ -15,12 +15,12 @@ class FormatRatingDistributionTests(unittest.TestCase):
     def test_rows_become_rating_count_dicts_with_float_ratings(self):
         rows = [(7, 3), (8.5, 1)]
         self.assertEqual(
-            profile_router._format_rating_distribution(rows),
+            _format_rating_distribution(rows),
             [{"rating": 7.0, "count": 3}, {"rating": 8.5, "count": 1}],
         )
 
     def test_no_rows_is_an_empty_list(self):
-        self.assertEqual(profile_router._format_rating_distribution([]), [])
+        self.assertEqual(_format_rating_distribution([]), [])
 
 
 if __name__ == "__main__":

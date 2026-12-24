@@ -1,5 +1,6 @@
 import os
 import unittest
+import warnings
 from datetime import datetime
 
 os.environ.setdefault("SECRET_KEY", "test-secret")
@@ -43,6 +44,8 @@ class RecentCommentsRatingTests(unittest.IsolatedAsyncioTestCase):
     stores the show's tmdb_id for those, so there is nothing to look up)."""
 
     async def asyncSetUp(self):
+        # The profile query uses DISTINCT ON, which Postgres runs and SQLite ignores
+        warnings.filterwarnings("ignore", message="DISTINCT ON is currently supported only by the PostgreSQL dialect")
         self.engine = _make_engine()
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)

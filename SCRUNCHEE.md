@@ -2,7 +2,7 @@
 
 This is a fork of [ellite/scrob](https://github.com/ellite/scrob) (GPL-3). It tracks upstream and adds a small set of API endpoints and web pages used by [Scrunchee](https://github.com/migingermohawk/scrunchee), a Jellyfin-first media app, and by other clients that talk to Scrob with an API key. Everything else is upstream Scrob, unchanged.
 
-Upstream version tracked: **v2.34.2**.
+Upstream version tracked: **v2.43.2**.
 
 ## What it adds
 
